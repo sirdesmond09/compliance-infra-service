@@ -4,7 +4,6 @@ from django.urls import reverse
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.test import APIRequestFactory
 
-from accounts import services
 from accounts.authentication import ApiKeyAuthentication
 from core.models import ApiKey
 
@@ -21,11 +20,11 @@ def test_create_returns_raw_key_once_and_stores_only_hash(jwt_client, plans):
     assert response.status_code == 201
     raw_key = response.data["key"]
     api_key = ApiKey.objects.get(pk=response.data["id"])
-    assert api_key.key_hash == services.hash_key(raw_key)
+    assert api_key.key_hash == ApiKey.hash_key(raw_key)
     assert raw_key not in api_key.key_hash
     assert api_key.plan.name == "growth"
 
-    listed = jwt_client.get(KEYS_URL).data[0]
+    listed = jwt_client.get(KEYS_URL).data["results"][0]
     assert "key" not in listed and "key_hash" not in listed
 
 
@@ -35,7 +34,7 @@ def test_create_requires_valid_plan(jwt_client, plans):
 
 
 def test_revoke_returns_204_and_key_stops_working(jwt_client, user, plans):
-    api_key, raw_key = services.create_api_key(user=user, plan=plans["starter"])
+    api_key, raw_key = ApiKey.generate(user=user, plan=plans["starter"])
 
     response = jwt_client.post(revoke_url(api_key.pk))
 
@@ -47,13 +46,13 @@ def test_revoke_returns_204_and_key_stops_working(jwt_client, user, plans):
 
 def test_cannot_revoke_another_users_key(jwt_client, plans):
     other = get_user_model().objects.create_user(username="other", password="x")
-    api_key, _ = services.create_api_key(user=other, plan=plans["starter"])
+    api_key, _ = ApiKey.generate(user=other, plan=plans["starter"])
 
     assert jwt_client.post(revoke_url(api_key.pk)).status_code == 404
 
 
 def test_api_key_cannot_manage_keys(api_client, user, plans):
-    _, raw_key = services.create_api_key(user=user, plan=plans["starter"])
+    _, raw_key = ApiKey.generate(user=user, plan=plans["starter"])
     api_client.credentials(HTTP_X_API_KEY=raw_key)
 
     assert api_client.get(KEYS_URL).status_code == 401

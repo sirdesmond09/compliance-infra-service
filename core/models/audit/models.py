@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.db import models
 
-from core.choices.audit import AuditAction
+from core.choices import AuditAction
 
 
 class AuditLog(models.Model):

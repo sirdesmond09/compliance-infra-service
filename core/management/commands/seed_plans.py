@@ -1,11 +1,7 @@
 from django.core.management.base import BaseCommand
 
+from config.constants import DEFAULT_PLANS
 from core.models import Plan
-
-DEFAULT_PLANS = {
-    "starter": 60,
-    "growth": 600,
-}
 
 
 class Command(BaseCommand):

@@ -1,3 +1,5 @@
+from functools import partial
+
 from django.db import transaction
 
 from core.models import AuditLog
@@ -27,4 +29,5 @@ def record(action, request=None, actor=None, target=None, metadata=None):
         values["ip_address"] = get_client_ip(request)
         values["user_agent"] = request.META.get("HTTP_USER_AGENT", "")
 
-    transaction.on_commit(lambda: AuditLog.objects.create(**values))
+    # robust=True: a failed audit write must not stop later on-commit callbacks.
+    transaction.on_commit(partial(AuditLog.objects.create, **values), robust=True)

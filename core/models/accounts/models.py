@@ -1,6 +1,11 @@
+import hashlib
+import secrets
+
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
+from config.constants import API_KEY_DISPLAY_PREFIX_LENGTH, API_KEY_PREFIX
 from core.models.base import TimeStampModel
 
 
@@ -31,3 +36,28 @@ class ApiKey(TimeStampModel):
 
     def __str__(self):
         return f"{self.prefix}… ({self.user}, {self.plan.name})"
+
+    @staticmethod
+    def hash_key(raw_key):
+        # SHA-256, not bcrypt: the key is long and random, so a slow hash adds no
+        # security but would add latency to every authenticated request.
+        return hashlib.sha256(raw_key.encode()).hexdigest()
+
+    @classmethod
+    def generate(cls, user, plan):
+        """Create a key and return (api_key, raw_key). The raw key is not stored."""
+        raw_key = API_KEY_PREFIX + secrets.token_urlsafe(32)
+        api_key = cls.objects.create(
+            user=user,
+            plan=plan,
+            prefix=raw_key[:API_KEY_DISPLAY_PREFIX_LENGTH],
+            key_hash=cls.hash_key(raw_key),
+        )
+        return api_key, raw_key
+
+    def revoke(self):
+        if not self.is_active:
+            return
+        self.is_active = False
+        self.revoked_at = timezone.now()
+        self.save(update_fields=["is_active", "revoked_at", "updated_at"])

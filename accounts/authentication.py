@@ -1,10 +1,8 @@
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from rest_framework import authentication, exceptions
 
-from accounts.services import hash_key
+from config.constants import API_KEY_HEADER
 from core.models import ApiKey
-
-API_KEY_HEADER = "X-API-Key"
 
 
 class ApiKeyAuthentication(authentication.BaseAuthentication):
@@ -21,7 +19,7 @@ class ApiKeyAuthentication(authentication.BaseAuthentication):
 
         try:
             api_key = ApiKey.objects.select_related("plan", "user").get(
-                key_hash=hash_key(raw_key)
+                key_hash=ApiKey.hash_key(raw_key)
             )
         except ApiKey.DoesNotExist:
             raise exceptions.AuthenticationFailed("Invalid API key.")

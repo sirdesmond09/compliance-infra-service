@@ -1,6 +1,6 @@
 from django.urls import reverse
 
-from core.choices.audit import AuditAction
+from core.choices import AuditAction
 from core.models import AuditLog
 
 REGISTER_URL = reverse("accounts:register")

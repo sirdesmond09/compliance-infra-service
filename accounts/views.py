@@ -1,3 +1,4 @@
+from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, mixins, status, viewsets
 from rest_framework.decorators import action
@@ -7,15 +8,13 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from accounts import services
 from accounts.serializers import (
-    ApiKeyCreatedSerializer,
     ApiKeyCreateSerializer,
     ApiKeySerializer,
     RegisterSerializer,
 )
 from accounts.throttles import AuthRateThrottle
-from core.choices.audit import AuditAction
+from core.choices import AuditAction
 from core.models import ApiKey
 from utils import audit
 
@@ -25,12 +24,6 @@ class RegisterView(generics.CreateAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
     throttle_classes = [AuthRateThrottle]
-
-    def perform_create(self, serializer):
-        user = serializer.save()
-        audit.record(
-            AuditAction.REGISTERED, request=self.request, actor=user, target=user
-        )
 
 
 class LoginView(TokenObtainPairView):
@@ -64,27 +57,28 @@ class ApiKeyViewSet(
 
     authentication_classes = [JWTAuthentication]
     permission_classes = [IsAuthenticated]
-    serializer_class = ApiKeySerializer
 
     def get_queryset(self):
         return ApiKey.objects.filter(user=self.request.user).select_related("plan")
 
-    @extend_schema(request=ApiKeyCreateSerializer, responses=ApiKeyCreatedSerializer)
-    def create(self, request, *args, **kwargs):
-        serializer = ApiKeyCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        api_key, raw_key = services.create_api_key(
-            user=request.user, plan=serializer.validated_data["plan"], request=request
-        )
-        api_key.key = raw_key
-        return Response(
-            ApiKeyCreatedSerializer(api_key).data, status=status.HTTP_201_CREATED
-        )
+    def get_serializer_class(self):
+        if self.action == "create":
+            return ApiKeyCreateSerializer
+        return ApiKeySerializer
 
     @extend_schema(request=None, responses={204: None})
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def revoke(self, request, pk=None):
         # get_object() is scoped by get_queryset, so another user's key is a 404.
-        services.revoke_api_key(self.get_object(), request=request)
+        api_key = self.get_object()
+        if api_key.is_active:
+            api_key.revoke()
+            audit.record(
+                AuditAction.API_KEY_REVOKED,
+                request=request,
+                actor=request.user,
+                target=api_key,
+                metadata={"prefix": api_key.prefix},
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
