@@ -1,0 +1,1125 @@
+openapi: 3.0.3
+info:
+  title: Vantrace Transaction Monitoring API
+  version: 1.0.0
+paths:
+  /v1/accounts/api-keys/:
+    get:
+      operationId: v1_accounts_api_keys_list
+      description: |-
+        Key management for logged-in partners. JWT only: an API key cannot be
+        used to create or revoke keys.
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedApiKeyList'
+          description: ''
+    post:
+      operationId: v1_accounts_api_keys_create
+      description: |-
+        Key management for logged-in partners. JWT only: an API key cannot be
+        used to create or revoke keys.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiKeyCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ApiKeyCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ApiKeyCreate'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyCreate'
+          description: ''
+  /v1/accounts/api-keys/{id}/revoke/:
+    post:
+      operationId: v1_accounts_api_keys_revoke_create
+      description: |-
+        Key management for logged-in partners. JWT only: an API key cannot be
+        used to create or revoke keys.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /v1/accounts/login/:
+    post:
+      operationId: v1_accounts_login_create
+      description: SimpleJWT login (username + password), with audit logging.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPair'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPair'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPair'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenObtainPair'
+          description: ''
+  /v1/accounts/register/:
+    post:
+      operationId: v1_accounts_register_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Register'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Register'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Register'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Register'
+          description: ''
+  /v1/accounts/token/refresh/:
+    post:
+      operationId: v1_accounts_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /v1/billings/usage/:
+    get:
+      operationId: v1_billings_usage_retrieve
+      description: |-
+        This month's billable usage for the calling API key.
+
+        Billable = transactions the model actually scored (model_status=scored).
+        Pending (model not answered yet) and failed (model never answered) are not
+        billed; a pending one becomes billable once the background rescore scores
+        it. Idempotent replays create no new row and rate-limited (429) calls never
+        reach scoring, so neither is counted.
+        Uses the default auth: API key + per-plan rate limit.
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usage'
+          description: ''
+  /v1/blocklist/:
+    get:
+      operationId: v1_blocklist_list
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBlockedAccountList'
+          description: ''
+    post:
+      operationId: v1_blocklist_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlockedAccount'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BlockedAccount'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BlockedAccount'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BlockedAccount'
+          description: ''
+  /v1/blocklist/{id}/:
+    delete:
+      operationId: v1_blocklist_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /v1/rules/:
+    get:
+      operationId: v1_rules_list
+      description: |-
+        A partner's rules. Rules are created at registration, so only list,
+        retrieve and PATCH are exposed.
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRuleList'
+          description: ''
+  /v1/rules/{id}/:
+    get:
+      operationId: v1_rules_retrieve
+      description: |-
+        A partner's rules. Rules are created at registration, so only list,
+        retrieve and PATCH are exposed.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+          description: ''
+    patch:
+      operationId: v1_rules_partial_update
+      description: |-
+        A partner's rules. Rules are created at registration, so only list,
+        retrieve and PATCH are exposed.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRule'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedRule'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedRule'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+          description: ''
+  /v1/transactions/:
+    post:
+      operationId: v1_transactions_create
+      description: 'Score transactions. Uses the default auth: API key + per-plan
+        rate limit.'
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: Unique per transaction. Retries with the same key and body return
+          the original result.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TransactionCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TransactionCreate'
+        required: true
+      security:
+      - ApiKeyAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+          description: ''
+  /v1/transactions/{id}/:
+    get:
+      operationId: v1_transactions_retrieve
+      description: 'Score transactions. Uses the default auth: API key + per-plan
+        rate limit.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - ApiKeyAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+          description: ''
+  /v1/webhooks/endpoint/:
+    get:
+      operationId: v1_webhooks_endpoint_retrieve
+      description: |-
+        The partner's webhook URL. PUT sets it; the secret is returned only the
+        first time.
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpoint'
+          description: ''
+    put:
+      operationId: v1_webhooks_endpoint_update
+      description: |-
+        The partner's webhook URL. PUT sets it; the secret is returned only the
+        first time.
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookEndpoint'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WebhookEndpoint'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WebhookEndpoint'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpointCreated'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpoint'
+          description: ''
+  /v1/webhooks/endpoint/rotate-secret/:
+    post:
+      operationId: v1_webhooks_endpoint_rotate_secret_create
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSecret'
+          description: ''
+  /v1/webhooks/events/:
+    get:
+      operationId: v1_webhooks_events_list
+      description: The webhook events we sent to this partner, newest first.
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWebhookEventList'
+          description: ''
+components:
+  schemas:
+    ActionEnum:
+      enum:
+      - review
+      - decline
+      type: string
+      description: |-
+        * `review` - Review
+        * `decline` - Decline
+    ApiKey:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        prefix:
+          type: string
+          readOnly: true
+        plan:
+          type: string
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - created_at
+      - id
+      - is_active
+      - plan
+      - prefix
+      - revoked_at
+    ApiKeyCreate:
+      type: object
+      description: Creates a key. The raw key is in the response once and never again.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        prefix:
+          type: string
+          readOnly: true
+        plan:
+          type: string
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        key:
+          type: string
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - is_active
+      - key
+      - plan
+      - prefix
+      - revoked_at
+    BlockedAccount:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        account_number:
+          type: string
+          maxLength: 34
+        reason:
+          type: string
+          maxLength: 255
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - account_number
+      - created_at
+      - id
+    EventTypeEnum:
+      enum:
+      - transaction.scored
+      type: string
+      description: '* `transaction.scored` - Transaction scored'
+    FinalDecisionEnum:
+      enum:
+      - approve
+      - review
+      - decline
+      type: string
+      description: |-
+        * `approve` - Approve
+        * `review` - Review
+        * `decline` - Decline
+    ModelDecisionEnum:
+      enum:
+      - approve
+      - review
+      - decline
+      type: string
+      description: |-
+        * `approve` - Approve
+        * `review` - Review
+        * `decline` - Decline
+    ModelStatusEnum:
+      enum:
+      - pending
+      - scored
+      - failed
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `scored` - Scored
+        * `failed` - Failed
+    PaginatedApiKeyList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApiKey'
+    PaginatedBlockedAccountList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlockedAccount'
+    PaginatedRuleList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+    PaginatedWebhookEventList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEvent'
+    PatchedRule:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        rule_type:
+          allOf:
+          - $ref: '#/components/schemas/RuleTypeEnum'
+          readOnly: true
+        is_enabled:
+          type: boolean
+        action:
+          $ref: '#/components/schemas/ActionEnum'
+        amount_threshold:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+        currency:
+          type: string
+          maxLength: 3
+        max_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        window_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    Register:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - email
+      - id
+      - password
+      - username
+    Rule:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        rule_type:
+          allOf:
+          - $ref: '#/components/schemas/RuleTypeEnum'
+          readOnly: true
+        is_enabled:
+          type: boolean
+        action:
+          $ref: '#/components/schemas/ActionEnum'
+        amount_threshold:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          nullable: true
+        currency:
+          type: string
+          maxLength: 3
+        max_count:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        window_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - action
+      - id
+      - rule_type
+      - updated_at
+    RuleTypeEnum:
+      enum:
+      - amount_above
+      - sender_velocity
+      - blocklisted_receiver
+      type: string
+      description: |-
+        * `amount_above` - Amount above threshold
+        * `sender_velocity` - Too many transactions from sender
+        * `blocklisted_receiver` - Receiver on blocklist
+    StatusEnum:
+      enum:
+      - pending
+      - delivered
+      - failed
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `delivered` - Delivered
+        * `failed` - Failed
+    TokenObtainPair:
+      type: object
+      properties:
+        username:
+          type: string
+          writeOnly: true
+        password:
+          type: string
+          writeOnly: true
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - password
+      - refresh
+      - username
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          writeOnly: true
+      required:
+      - access
+      - refresh
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        sender_account:
+          type: string
+          readOnly: true
+        receiver_account:
+          type: string
+          readOnly: true
+        final_decision:
+          allOf:
+          - $ref: '#/components/schemas/FinalDecisionEnum'
+          readOnly: true
+        model_status:
+          allOf:
+          - $ref: '#/components/schemas/ModelStatusEnum'
+          readOnly: true
+        risk_score:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,4})?$
+          readOnly: true
+          nullable: true
+        model_decision:
+          allOf:
+          - $ref: '#/components/schemas/ModelDecisionEnum'
+          readOnly: true
+        model_version:
+          type: string
+          readOnly: true
+        rule_hits:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransactionRuleHit'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - currency
+      - final_decision
+      - id
+      - model_decision
+      - model_status
+      - model_version
+      - receiver_account
+      - risk_score
+      - rule_hits
+      - sender_account
+    TransactionCreate:
+      type: object
+      properties:
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+        currency:
+          type: string
+          maxLength: 3
+          minLength: 3
+        sender_account:
+          type: string
+          maxLength: 34
+        receiver_account:
+          type: string
+          maxLength: 34
+      required:
+      - amount
+      - currency
+      - receiver_account
+      - sender_account
+    TransactionRuleHit:
+      type: object
+      properties:
+        rule_type:
+          allOf:
+          - $ref: '#/components/schemas/RuleTypeEnum'
+          readOnly: true
+        action:
+          allOf:
+          - $ref: '#/components/schemas/ActionEnum'
+          readOnly: true
+        reason:
+          type: string
+          readOnly: true
+        amount_threshold:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,16}(?:\.\d{0,2})?$
+          readOnly: true
+          nullable: true
+        currency:
+          type: string
+          readOnly: true
+        max_count:
+          type: integer
+          readOnly: true
+          nullable: true
+        window_minutes:
+          type: integer
+          readOnly: true
+          nullable: true
+      required:
+      - action
+      - amount_threshold
+      - currency
+      - max_count
+      - reason
+      - rule_type
+      - window_minutes
+    Usage:
+      type: object
+      properties:
+        key_prefix:
+          type: string
+        plan:
+          type: string
+        period_start:
+          type: string
+          format: date-time
+        period_end:
+          type: string
+          format: date-time
+        transactions_scored:
+          type: integer
+      required:
+      - key_prefix
+      - period_end
+      - period_start
+      - plan
+      - transactions_scored
+    WebhookEndpoint:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 500
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - updated_at
+      - url
+    WebhookEndpointCreated:
+      type: object
+      description: 'Returned once, when the endpoint is first set: includes the secret.'
+      properties:
+        url:
+          type: string
+          format: uri
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        secret:
+          type: string
+          readOnly: true
+      required:
+      - created_at
+      - is_active
+      - secret
+      - updated_at
+      - url
+    WebhookEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        transaction:
+          type: integer
+          readOnly: true
+        event_type:
+          allOf:
+          - $ref: '#/components/schemas/EventTypeEnum'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        attempts:
+          type: integer
+          readOnly: true
+        last_status_code:
+          type: integer
+          readOnly: true
+          nullable: true
+        last_error:
+          type: string
+          readOnly: true
+        delivered_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - attempts
+      - created_at
+      - delivered_at
+      - event_type
+      - id
+      - last_error
+      - last_status_code
+      - status
+      - transaction
+    WebhookSecret:
+      type: object
+      properties:
+        secret:
+          type: string
+          readOnly: true
+      required:
+      - secret
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
