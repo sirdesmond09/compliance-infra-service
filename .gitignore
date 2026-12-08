@@ -9,15 +9,15 @@ venv/
 */migrations/0*.py
 
 # Env / local
-.env
 *.sqlite3
 staticfiles/
 
 # OS / editor
 .DS_Store
 .idea/
-.vscode/
 
 # Assessment material (not part of the submission)
 *.pdf
 vantrace-mock-scoring-model.zip
+node_modules
+.env
