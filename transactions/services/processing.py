@@ -2,7 +2,7 @@ import hashlib
 import json
 from functools import partial
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from rest_framework.exceptions import APIException
 
 from core.models import Transaction, TransactionRuleHit
@@ -65,8 +65,26 @@ class TransactionService:
             raise IdempotencyKeyReused()
         return existing
 
+    def _lock_sender(self, sender_account):
+        """Serialize transactions from the same sender (for this partner) until commit.
+
+        Without it, two requests arriving together could both count the same
+        previous transactions and both pass the velocity rule. The advisory lock
+        is released automatically when the DB transaction commits or rolls back,
+        and other senders are never blocked.
+        """
+        if connection.vendor != "postgresql":
+            return  # tests use SQLite, which has no advisory locks
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(%s, hashtext(%s))",
+                [self.user.pk, sender_account],
+            )
+
     @transaction.atomic
     def _create(self, data, idempotency_key, request_hash):
+        self._lock_sender(data["sender_account"])
+
         tx = Transaction(
             user=self.user,
             api_key=self.api_key,
