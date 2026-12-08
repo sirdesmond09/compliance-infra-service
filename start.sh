@@ -11,7 +11,7 @@ echo "Running migrations and seeding plans..."
 docker compose run --rm api sh -c "python manage.py makemigrations --noinput && python manage.py migrate --noinput && python manage.py seed_plans"
 
 echo "Running tests..."
-if docker compose run --rm api pytest; then
+if docker compose run --rm --no-deps api sh -c "python manage.py makemigrations --settings=settings.test && pytest"; then
     echo "Tests passed! Starting all services..."
     docker compose up
 else

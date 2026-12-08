@@ -4,6 +4,8 @@ djangorestframework-simplejwt==5.5.1
 drf-spectacular==0.30.0
 psycopg[binary]==3.3.9
 redis==8.2.0
+requests==2.34.2
+celery==5.7.0
 gunicorn==27.0.1
 
 # tests

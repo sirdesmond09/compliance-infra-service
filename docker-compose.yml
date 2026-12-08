@@ -7,6 +7,10 @@ services:
              python manage.py seed_plans &&
              exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 4"
     env_file: .env
+    volumes:
+      # Keep generated migrations on the host (gitignored) so every container
+      # sees the full migration history.
+      - ./core/migrations:/app/core/migrations
     ports:
       - "8000:8000"
     healthcheck:
@@ -22,6 +26,22 @@ services:
         condition: service_healthy
       scoring-model:
         condition: service_started
+
+  worker:
+    build: .
+    command: celery -A config worker -l info
+    env_file: .env
+    depends_on:
+      api:
+        condition: service_healthy
+
+  beat:
+    build: .
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+    env_file: .env
+    depends_on:
+      api:
+        condition: service_healthy
 
   db:
     image: postgres:16-alpine
@@ -40,6 +60,9 @@ services:
   # Provided mock model, built unchanged from its own folder.
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -53,3 +76,4 @@ services:
 
 volumes:
   pgdata:
+  redisdata:

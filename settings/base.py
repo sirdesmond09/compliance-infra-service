@@ -2,6 +2,8 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from config.constants import PENDING_SWEEP_INTERVAL_SECONDS
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ["SECRET_KEY"]
@@ -26,6 +28,10 @@ THIRD_PARTY_APPS = [
 LOCAL_APPS = [
     "core",
     "accounts",
+    "rules",
+    "transactions",
+    "webhooks",
+    "billings",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -66,6 +72,10 @@ DATABASES = {
         "PASSWORD": os.environ["DB_PASSWORD"],
         "HOST": os.environ["DB_HOST"],
         "PORT": os.environ["DB_PORT"],
+        # Reuse each worker's DB connection instead of opening a new one per
+        # request; check it is still alive before reusing it.
+        "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 
@@ -99,9 +109,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_THROTTLE_CLASSES": [
+        "accounts.throttles.PlanRateThrottle",
+    ],
     "DEFAULT_THROTTLE_RATES": {
         "auth": "10/min",
     },
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.LimitOffsetPagination",
+    "PAGE_SIZE": 20,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
@@ -118,3 +133,17 @@ SPECTACULAR_SETTINGS = {
 
 # Base URL of the mock scoring model (docker compose service name).
 SCORING_MODEL_URL = os.environ["SCORING_MODEL_URL"]
+
+CELERY_BROKER_URL = os.environ["CELERY_BROKER_URL"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TIMEZONE = "UTC"
+# Only remove a task from the queue once it has finished, so a worker crash
+# mid-task means the task is redelivered instead of lost.
+CELERY_TASK_ACKS_LATE = True
+CELERY_BEAT_SCHEDULE = {
+    "requeue-stale-pending-transactions": {
+        "task": "transactions.tasks.requeue_stale_pending_transactions",
+        "schedule": PENDING_SWEEP_INTERVAL_SECONDS,
+    },
+}
