@@ -1,0 +1,538 @@
+{
+  "info": {
+    "name": "Vantrace Transaction Monitoring API",
+    "description": "Run the folders in order. Scripts save the JWT, API key and IDs into collection variables automatically.\n\n1. Accounts: register, login, create an API key\n2. Rules & blocklist: view/tune rules, block an account\n3. Transactions: score, replay, conflict, rule hits, velocity\n4. Errors: missing header, no API key\n\nRequires `docker compose up` running on localhost:8000.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000" },
+    { "key": "username", "value": "" },
+    { "key": "password", "value": "S3cure-pass-123" },
+    { "key": "access_token", "value": "" },
+    { "key": "refresh_token", "value": "" },
+    { "key": "api_key", "value": "" },
+    { "key": "api_key_id", "value": "" },
+    { "key": "amount_rule_id", "value": "" },
+    { "key": "velocity_rule_id", "value": "" },
+    { "key": "blocklist_rule_id", "value": "" },
+    { "key": "blocked_account_id", "value": "" },
+    { "key": "idempotency_key", "value": "" },
+    { "key": "transaction_id", "value": "" },
+    { "key": "sender_account", "value": "0123456789" },
+    { "key": "blocked_receiver", "value": "5555555555" }
+  ],
+  "item": [
+    {
+      "name": "0. Health & docs",
+      "item": [
+        {
+          "name": "Health check",
+          "request": { "method": "GET", "url": "{{base_url}}/health/" }
+        },
+        {
+          "name": "OpenAPI schema",
+          "request": { "method": "GET", "url": "{{base_url}}/schema/" }
+        }
+      ]
+    },
+    {
+      "name": "1. Accounts",
+      "item": [
+        {
+          "name": "Register (new random username)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "exec": ["pm.collectionVariables.set('username', 'partner_' + Date.now());"] }
+            },
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('201 Created', () => pm.response.to.have.status(201));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/accounts/register/",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{username}}@example.com\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login (saves JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('access_token', body.access);",
+                  "pm.collectionVariables.set('refresh_token', body.refresh);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/accounts/login/",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Refresh access token",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.collectionVariables.set('access_token', pm.response.json().access);"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/accounts/token/refresh/",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refresh\": \"{{refresh_token}}\"\n}" }
+          }
+        },
+        {
+          "name": "Create API key (saves raw key - shown once)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('api_key', body.key);",
+                  "pm.collectionVariables.set('api_key_id', body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/accounts/api-keys/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"plan\": \"growth\"\n}" }
+          }
+        },
+        {
+          "name": "List my API keys (prefix only, never the key)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v1/accounts/api-keys/",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        },
+        {
+          "name": "Revoke API key (run LAST - key stops working)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('204 No Content', () => pm.response.to.have.status(204));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/accounts/api-keys/{{api_key_id}}/revoke/",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Rules & blocklist (JWT)",
+      "item": [
+        {
+          "name": "List my rules (saves rule ids)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const rules = pm.response.json().results;",
+                  "rules.forEach(r => {",
+                  "  if (r.rule_type === 'amount_above') pm.collectionVariables.set('amount_rule_id', r.id);",
+                  "  if (r.rule_type === 'sender_velocity') pm.collectionVariables.set('velocity_rule_id', r.id);",
+                  "  if (r.rule_type === 'blocklisted_receiver') pm.collectionVariables.set('blocklist_rule_id', r.id);",
+                  "});",
+                  "pm.test('3 default rules', () => pm.expect(rules.length).to.eql(3));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v1/rules/",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        },
+        {
+          "name": "Change amount threshold to 1,000,000",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/v1/rules/{{amount_rule_id}}/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"amount_threshold\": \"1000000.00\"\n}" }
+          }
+        },
+        {
+          "name": "Reset amount threshold to 5,000,000",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/v1/rules/{{amount_rule_id}}/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"amount_threshold\": \"5000000.00\"\n}" }
+          }
+        },
+        {
+          "name": "Invalid: max_count on amount rule (400)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/v1/rules/{{amount_rule_id}}/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"max_count\": 3\n}" }
+          }
+        },
+        {
+          "name": "Switch velocity rule off",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/v1/rules/{{velocity_rule_id}}/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"is_enabled\": false\n}" }
+          }
+        },
+        {
+          "name": "Switch velocity rule on",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/v1/rules/{{velocity_rule_id}}/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"is_enabled\": true\n}" }
+          }
+        },
+        {
+          "name": "Add receiver to blocklist",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.collectionVariables.set('blocked_account_id', pm.response.json().id);"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/blocklist/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_number\": \"{{blocked_receiver}}\",\n  \"reason\": \"Confirmed mule account\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List blocklist",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v1/blocklist/",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        },
+        {
+          "name": "Remove from blocklist (run after transaction tests)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/v1/blocklist/{{blocked_account_id}}/",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Transactions (API key)",
+      "item": [
+        {
+          "name": "Score transaction (new Idempotency-Key)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "exec": ["pm.collectionVariables.set('idempotency_key', pm.variables.replaceIn('{{$guid}}'));"] }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Under 150 ms', () => pm.expect(pm.response.responseTime).to.be.below(150));",
+                  "pm.collectionVariables.set('transaction_id', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"250000.00\",\n  \"currency\": \"NGN\",\n  \"sender_account\": \"{{sender_account}}\",\n  \"receiver_account\": \"9876543210\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get transaction (see rescore result)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v1/transactions/{{transaction_id}}/",
+            "header": [{ "key": "X-API-Key", "value": "{{api_key}}" }]
+          }
+        },
+        {
+          "name": "Replay: same key + same body (200, not re-scored)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 replay', () => pm.response.to.have.status(200));",
+                  "pm.test('Idempotent-Replayed header', () => pm.response.to.have.header('Idempotent-Replayed', 'true'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"250000.00\",\n  \"currency\": \"NGN\",\n  \"sender_account\": \"{{sender_account}}\",\n  \"receiver_account\": \"9876543210\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Conflict: same key + different body (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('422', () => pm.response.to.have.status(422));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"999.00\",\n  \"currency\": \"NGN\",\n  \"sender_account\": \"{{sender_account}}\",\n  \"receiver_account\": \"9876543210\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Amount rule: 6,000,000 NGN (review)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "exec": ["pm.collectionVariables.set('idempotency_key', pm.variables.replaceIn('{{$guid}}'));"] }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('review or stricter', () => pm.expect(['review', 'decline']).to.include(body.final_decision));",
+                  "pm.test('amount rule fired', () => pm.expect(body.rule_hits.map(h => h.rule_type)).to.include('amount_above'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"6000000.00\",\n  \"currency\": \"NGN\",\n  \"sender_account\": \"1112223334\",\n  \"receiver_account\": \"9876543210\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Blocklist rule: blocked receiver (decline)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "exec": ["pm.collectionVariables.set('idempotency_key', pm.variables.replaceIn('{{$guid}}'));"] }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('decline', () => pm.expect(body.final_decision).to.eql('decline'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"1000.00\",\n  \"currency\": \"NGN\",\n  \"sender_account\": \"2223334445\",\n  \"receiver_account\": \"{{blocked_receiver}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Velocity rule: send 6+ times (6th = review)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "exec": ["pm.collectionVariables.set('idempotency_key', pm.variables.replaceIn('{{$guid}}'));"] }
+            }
+          ],
+          "request": {
+            "description": "Click Send 6 times (new Idempotency-Key each time, same sender). From the 6th within 10 minutes, sender_velocity fires.",
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"500.00\",\n  \"currency\": \"NGN\",\n  \"sender_account\": \"7778889990\",\n  \"receiver_account\": \"9876543210\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Errors",
+      "item": [
+        {
+          "name": "Missing Idempotency-Key (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('400', () => pm.response.to.have.status(400));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{api_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"1000.00\",\n  \"currency\": \"NGN\",\n  \"sender_account\": \"0123456789\",\n  \"receiver_account\": \"9876543210\"\n}"
+            }
+          }
+        },
+        {
+          "name": "No API key (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('401', () => pm.response.to.have.status(401));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "no-key-test" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"1000.00\",\n  \"currency\": \"NGN\",\n  \"sender_account\": \"0123456789\",\n  \"receiver_account\": \"9876543210\"\n}"
+            }
+          }
+        },
+        {
+          "name": "JWT on transactions endpoint (401 - API key only)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" },
+              { "key": "Idempotency-Key", "value": "jwt-test" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"1000.00\",\n  \"currency\": \"NGN\",\n  \"sender_account\": \"0123456789\",\n  \"receiver_account\": \"9876543210\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Invalid currency (400)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"1000.00\",\n  \"currency\": \"N1\",\n  \"sender_account\": \"0123456789\",\n  \"receiver_account\": \"9876543210\"\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

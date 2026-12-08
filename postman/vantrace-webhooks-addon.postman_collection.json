@@ -1,0 +1,107 @@
+{
+  "info": {
+    "name": "Vantrace - Webhooks add-on",
+    "description": "Add-on for the main Vantrace collection. Import, then DRAG the '5. Webhooks' folder into the main collection so it uses the main collection's variables (base_url, access_token, api_key).\n\nBefore running: add a variable `webhook_url` to the main collection with your https://webhook.site/<uuid> URL.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "5. Webhooks (JWT)",
+      "item": [
+        {
+          "name": "Set webhook URL (returns secret on first set)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 or 201', () => pm.expect([200, 201]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "if (body.secret) { pm.collectionVariables.set('webhook_secret', body.secret); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/v1/webhooks/endpoint/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{access_token}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"url\": \"{{webhook_url}}\"\n}" }
+          }
+        },
+        {
+          "name": "Get webhook endpoint",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v1/webhooks/endpoint/",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        },
+        {
+          "name": "Rotate webhook secret",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.collectionVariables.set('webhook_secret', pm.response.json().secret);"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/webhooks/endpoint/rotate-secret/",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        },
+        {
+          "name": "Score a transaction (then watch webhook.site)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "exec": ["pm.collectionVariables.set('idempotency_key', pm.variables.replaceIn('{{$guid}}'));"] }
+            },
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.collectionVariables.set('transaction_id', pm.response.json().id);"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/v1/transactions/",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-API-Key", "value": "{{api_key}}" },
+              { "key": "Idempotency-Key", "value": "{{idempotency_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"75000.00\",\n  \"currency\": \"NGN\",\n  \"sender_account\": \"{{$randomBankAccount}}\",\n  \"receiver_account\": \"9876543210\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List webhook events (what we sent)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v1/webhooks/events/?limit=20&offset=0",
+            "header": [{ "key": "Authorization", "value": "Bearer {{access_token}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Billing (API key)",
+      "item": [
+        {
+          "name": "This month's usage for my API key",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/v1/billings/usage/",
+            "header": [{ "key": "X-API-Key", "value": "{{api_key}}" }]
+          }
+        }
+      ]
+    }
+  ]
+}
